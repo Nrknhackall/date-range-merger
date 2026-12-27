@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import re
 import sys
 from datetime import date, timedelta
 from io import StringIO
@@ -22,8 +23,9 @@ def merge_ranges(ranges: list[DateRange], merge_adjacent: bool = True) -> list[D
             merged.append([start, end])
             continue
         previous = merged[-1]
-        threshold = previous[1] + timedelta(days=1) if merge_adjacent else previous[1]
-        if start <= threshold:
+        overlaps = start <= previous[1]
+        is_adjacent = merge_adjacent and previous[1] < date.max and start == previous[1] + timedelta(days=1)
+        if overlaps or is_adjacent:
             previous[1] = max(previous[1], end)
         else:
             merged.append([start, end])
@@ -41,7 +43,10 @@ def read_ranges(source: TextIO) -> list[DateRange]:
         if len(row) != 2:
             raise ValueError(f"line {line_number}: expected start,end columns")
         try:
-            start, end = date.fromisoformat(row[0].strip()), date.fromisoformat(row[1].strip())
+            start_text, end_text = row[0].strip(), row[1].strip()
+            if not all(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) for value in (start_text, end_text)):
+                raise ValueError
+            start, end = date.fromisoformat(start_text), date.fromisoformat(end_text)
         except ValueError as exc:
             raise ValueError(f"line {line_number}: dates must use YYYY-MM-DD") from exc
         if end < start:
